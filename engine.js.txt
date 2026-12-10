@@ -1,0 +1,115 @@
+// Who do AI answers recommend? A toy model of GEO for social media tools.
+// Every answer, citation and source here is INVENTED for the demo. The rule is simple and stated:
+// an engine names SocialPilot when enough of the sources it cites for that query mention SocialPilot.
+// Competitor names are real public products; what the "engines" say about them is invented.
+
+export const ENGINES = [
+  { id: "gpt", name: "ChatGPT", short: "GPT" },
+  { id: "ppx", name: "Perplexity", short: "Pplx" },
+  { id: "gem", name: "Gemini", short: "Gem" },
+  { id: "aio", name: "AI Overviews", short: "AIO" },
+  { id: "cop", name: "Copilot", short: "Cop" },
+];
+
+// kind: list = third-party "best tools" article, review = review site, reddit, video, own = socialpilot.co, rival = a competitor's own page
+export const SOURCES = {
+  pubA: { label: "Publisher A: 15 best social media tools", kind: "list", sp: true },
+  pubB: { label: "Publisher B: Hootsuite alternatives", kind: "list", sp: false },
+  pubC: { label: "Publisher C: tools agencies use", kind: "list", sp: false },
+  pubD: { label: "Publisher D: white-label reporting tools", kind: "list", sp: false },
+  pubE: { label: "Publisher E: cheapest schedulers", kind: "list", sp: false },
+  g2: { label: "G2 category page", kind: "review", sp: true },
+  cap: { label: "Capterra comparison", kind: "review", sp: true },
+  rdA: { label: "Reddit: what do agencies use?", kind: "reddit", sp: false },
+  rdB: { label: "Reddit: cheap Hootsuite replacement", kind: "reddit", sp: false },
+  rdC: { label: "Reddit: bulk scheduling from a sheet", kind: "reddit", sp: false },
+  ytA: { label: "YouTube: top 5 schedulers reviewed", kind: "video", sp: false },
+  ownVs: { label: "socialpilot.co: Buffer vs SocialPilot", kind: "own", sp: true, stale: true },
+  ownAp: { label: "socialpilot.co: client approval", kind: "own", sp: true, stale: true },
+  ownBk: { label: "socialpilot.co: bulk scheduling", kind: "own", sp: true },
+  rivS: { label: "Rival blog: Sprout Social alternatives", kind: "rival", sp: false },
+  rivB: { label: "Rival page: Buffer vs others", kind: "rival", sp: false },
+};
+
+// need = how many cited sources must mention SocialPilot before an engine names it (crowded queries need more)
+export const QUERIES = [
+  { id: "q1", text: "best social media management tool for agencies", intent: "Best-of", need: 2, pool: ["pubA", "pubC", "g2", "rdA", "ytA", "cap"] },
+  { id: "q2", text: "best social media scheduler for a small business", intent: "Best-of", need: 2, pool: ["pubA", "pubE", "g2", "ytA", "cap"] },
+  { id: "q3", text: "hootsuite alternatives", intent: "Alternatives", need: 1.5, pool: ["pubB", "rdB", "g2", "cap", "ytA"] },
+  { id: "q4", text: "sprout social alternatives for agencies", intent: "Alternatives", need: 1.5, pool: ["rivS", "pubC", "rdA", "g2", "pubB"] },
+  { id: "q5", text: "buffer vs socialpilot", intent: "Comparison", need: 1, pool: ["rivB", "ownVs", "cap", "rdB"] },
+  { id: "q6", text: "cheapest way to schedule posts for 20 clients", intent: "Use case", need: 1, pool: ["pubE", "rdB", "rdA", "ytA"] },
+  { id: "q7", text: "social media tool with a client approval workflow", intent: "Use case", need: 1, pool: ["ownAp", "pubC", "rivS", "rdA"] },
+  { id: "q8", text: "white label social media reports for clients", intent: "Use case", need: 1, pool: ["pubD", "rivS", "rdA", "g2"] },
+  { id: "q9", text: "bulk schedule instagram posts from a csv", intent: "Use case", need: 1, pool: ["rdC", "ownBk", "ytA", "pubE"] },
+  { id: "q10", text: "social media tool for a franchise with 40 locations", intent: "Use case", need: 2, pool: ["pubC", "rdA", "g2", "rivS", "pubD"] },
+];
+
+// each engine cites 3 sources per query; which three is fixed by a seeded shuffle (engines differ)
+function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+const R = rng(2014);
+export const CITES = {};
+for (const q of QUERIES) for (const e of ENGINES) {
+  const p = [...q.pool].sort(() => R() - 0.5);
+  CITES[`${q.id}:${e.id}`] = p.slice(0, 3);
+}
+
+export const LEVERS = [
+  { id: "pubB", label: "Get onto Publisher B's Hootsuite-alternatives list", how: "Outreach with a fresh pricing table and a trial for the editor", days: 3, flips: ["pubB"] },
+  { id: "pubC", label: "Get into Publisher C's agency roundup", how: "Pitch the agency features: client workspaces, approvals, white label", days: 3, flips: ["pubC"] },
+  { id: "pubD", label: "Get into Publisher D's white-label list", how: "Send a demo account and branded report samples", days: 2, flips: ["pubD"] },
+  { id: "rdA", label: "Answer the agency thread on Reddit, openly as staff", how: "One useful, disclosed reply with real limits, not a pitch", days: 1, flips: ["rdA"] },
+  { id: "rdB", label: "Answer the cheap-replacement thread, openly as staff", how: "Price per client, side by side, disclosed", days: 1, flips: ["rdB"] },
+  { id: "pubE", label: "Get onto Publisher E's cheapest-schedulers list", how: "Send the per-client price math; agencies are the readers", days: 2, flips: ["pubE"] },
+  { id: "ytA", label: "Get reviewed in the top-5 schedulers video", how: "Creator collaboration with a free agency plan for the test", days: 5, flips: ["ytA"] },
+  { id: "fresh", label: "Refresh the comparison and approval pages", how: "2026 prices, a plain table, and the answer in the first lines", days: 2, refresh: ["ownVs", "ownAp"] },
+];
+export const NONE = Object.fromEntries(LEVERS.map((l) => [l.id, false]));
+export const ALL = Object.fromEntries(LEVERS.map((l) => [l.id, true]));
+
+// is a source counted as mentioning SocialPilot, given the levers pulled?
+function mentions(id, on) {
+  const s = SOURCES[id];
+  if (s.kind === "own") return !s.stale || LEVERS.some((l) => on[l.id] && l.refresh?.includes(id));
+  if (s.sp) return true;
+  return LEVERS.some((l) => on[l.id] && l.flips?.includes(id));
+}
+
+// a Reddit thread counts as half a source: models cite them, but one thread rarely carries an answer alone
+export const WEIGHT = { list: 1, review: 1, own: 1, video: 1, reddit: 0.5, rival: 1 };
+export function cell(q, e, on) {
+  const c = CITES[`${q.id}:${e.id}`];
+  const hits = c.filter((id) => mentions(id, on));
+  const w = hits.reduce((t, id) => t + WEIGHT[SOURCES[id].kind], 0);
+  return { cites: c, hits, w, named: w >= q.need };
+}
+
+export function score(on) {
+  let named = 0;
+  const byEngine = Object.fromEntries(ENGINES.map((e) => [e.id, 0]));
+  const byQuery = Object.fromEntries(QUERIES.map((q) => [q.id, 0]));
+  for (const q of QUERIES) for (const e of ENGINES) if (cell(q, e, on).named) { named++; byEngine[e.id]++; byQuery[q.id]++; }
+  const total = QUERIES.length * ENGINES.length;
+  return { named, total, share: named / total, byEngine, byQuery };
+}
+
+// gain of one lever on top of the current set
+export function gain(id, on) { return score({ ...on, [id]: true }).named - score(on).named; }
+
+// greedy plan: best answers-won per day first, within a budget of days
+export function plan(budget) {
+  let on = { ...NONE }, used = 0;
+  const steps = [];
+  for (;;) {
+    const cands = LEVERS.filter((l) => !on[l.id] && used + l.days <= budget).map((l) => ({ l, g: gain(l.id, on) })).filter((x) => x.g > 0);
+    if (!cands.length) break;
+    cands.sort((a, b) => b.g / b.l.days - a.g / a.l.days || b.g - a.g);
+    const { l, g } = cands[0];
+    on = { ...on, [l.id]: true }; used += l.days;
+    steps.push({ id: l.id, label: l.label, days: l.days, g, share: score(on).share });
+  }
+  return { steps, used, on, share: score(on).share };
+}
+
+// the cited sources that never mention SocialPilot whatever you do
+export const OUT_OF_REACH = Object.keys(SOURCES).filter((id) => SOURCES[id].kind === "rival");
